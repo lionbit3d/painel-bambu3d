@@ -174,6 +174,14 @@ design_premium = """
     div[data-testid="stMetric"] { background-color: #1e1e1e; border: 2px solid #ffcc00; border-radius: 8px; padding: 8px 10px; }
     div[data-testid="stMetricLabel"] { color: #ffcc00 !important; font-weight: bold; font-size: 13px; }
     div[data-testid="stMetricValue"] { color: #ffffff !important; font-weight: bold; font-size: 1.15rem !important; }
+    .st-key-visibilidade_totais button [data-testid="stMarkdownContainer"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
     div[data-testid="stExpander"],
     details[data-testid="stExpander"] {
         background-color: #181818 !important;
@@ -823,6 +831,10 @@ def prepare_varejo_metrics(df_varejo):
     return df_varejo
 
 
+def alternar_visibilidade_totais():
+    st.session_state["totais_ocultos"] = not st.session_state.get("totais_ocultos", False)
+
+
 def render_global_metrics(df_pedidos, df_varejo):
     custo_pedidos = df_pedidos["Custo (R$)"].sum() if not df_pedidos.empty else 0.0
     faturamento_pedidos = df_pedidos["Preço Venda (R$)"].sum() if not df_pedidos.empty else 0.0
@@ -842,12 +854,24 @@ def render_global_metrics(df_pedidos, df_varejo):
     faturamento_global = faturamento_pedidos + faturamento_varejo
     lucro_global = faturamento_global - custo_global
 
-    col1, col2, col3, col4, col5 = st.columns(5, gap="small")
-    col1.metric("📦 Total de Pedidos Ativos", len(df_pedidos) + len(df_varejo))
-    col2.metric("🧾 Vendas Ativas", quantidade_vendas_ativas)
-    col3.metric("📉 Custo Total de Material", format_brl(custo_global))
-    col4.metric("💰 Faturamento Bruto", format_brl(faturamento_global))
-    col5.metric("🔥 Lucro Líquido Geral", format_brl(lucro_global))
+    ocultos = st.session_state.get("totais_ocultos", False)
+    acao = "Mostrar valores do resumo" if ocultos else "Ocultar valores do resumo"
+    with st.container(horizontal=True, horizontal_alignment="right", gap=None):
+        st.button(
+            acao, key="visibilidade_totais", help=acao, width=40,
+            icon=":material/visibility:" if ocultos else ":material/visibility_off:",
+            on_click=alternar_visibilidade_totais,
+        )
+
+    indicadores = [
+        ("📦 Total de Pedidos Ativos", len(df_pedidos) + len(df_varejo)),
+        ("🧾 Vendas Ativas", quantidade_vendas_ativas),
+        ("📉 Custo Total de Material", format_brl(custo_global)),
+        ("💰 Faturamento Bruto", format_brl(faturamento_global)),
+        ("🔥 Lucro Líquido Geral", format_brl(lucro_global)),
+    ]
+    for coluna, (rotulo, valor) in zip(st.columns(len(indicadores), gap="small"), indicadores):
+        coluna.metric(rotulo, "••••" if ocultos else valor)
 
 
 def sync_encomenda_changes(df_original, df_editado):
