@@ -832,7 +832,7 @@ def prepare_varejo_metrics(df_varejo):
 
 
 def alternar_visibilidade_totais():
-    st.session_state["totais_ocultos"] = not st.session_state.get("totais_ocultos", False)
+    st.session_state["totais_ocultos"] = not st.session_state["totais_ocultos"]
 
 
 def render_global_metrics(df_pedidos, df_varejo):
@@ -854,7 +854,7 @@ def render_global_metrics(df_pedidos, df_varejo):
     faturamento_global = faturamento_pedidos + faturamento_varejo
     lucro_global = faturamento_global - custo_global
 
-    ocultos = st.session_state.get("totais_ocultos", False)
+    ocultos = st.session_state.setdefault("totais_ocultos", True)
     acao = "Mostrar valores do resumo" if ocultos else "Ocultar valores do resumo"
     with st.container(horizontal=True, gap=None):
         st.button(
