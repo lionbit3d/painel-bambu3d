@@ -11,7 +11,7 @@ from html import escape
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 import requests
-from modules.filamentos import render_estoque_filamentos
+from modules.filamentos import STATUS_ARQUIVADO, render_estoque_filamentos
 
 try:
     import paho.mqtt.client as mqtt
@@ -1087,9 +1087,12 @@ def empty_consumo_filamento():
     return pd.DataFrame(columns=CONSUMO_FILAMENTO_COLUMNS)
 
 
-def load_filamentos():
+def load_filamentos(incluir_arquivados=False):
     try:
-        response = requests.get(f"{SUPABASE_URL}/rest/v1/filamentos_estoque?select=*&order=created_at.desc", headers=HEADERS)
+        params = {"select": "*", "order": "created_at.desc"}
+        if not incluir_arquivados:
+            params["or"] = f"(status.is.null,status.neq.{STATUS_ARQUIVADO})"
+        response = requests.get(f"{SUPABASE_URL}/rest/v1/filamentos_estoque", params=params, headers=HEADERS)
         data = response.json() if response.status_code == 200 else []
         return pd.DataFrame(data) if data else empty_filamentos()
     except Exception:
@@ -1123,11 +1126,12 @@ def save_filamento(material, cor_nome, cor_hex, marca, peso_inicial_g, observaca
 
 def update_filamento_stock(filamento_id, novo_peso):
     response = requests.patch(
-        f"{SUPABASE_URL}/rest/v1/filamentos_estoque?id=eq.{filamento_id}",
-        headers=HEADERS,
+        f"{SUPABASE_URL}/rest/v1/filamentos_estoque",
+        params={"id": f"eq.{filamento_id}", "or": f"(status.is.null,status.neq.{STATUS_ARQUIVADO})"},
+        headers={**HEADERS, "Prefer": "return=representation"},
         json={"peso_atual_g": round(max(parse_float(novo_peso), 0), 2), "status": "Aberto"},
     )
-    return response.status_code in [200, 204]
+    return response.status_code == 200 and bool(response.json())
 
 
 def register_filament_consumption(job, filamento, peso_usado_g, observacao):
@@ -1758,7 +1762,7 @@ def render_order_detail_content(order_row):
     encomenda_id = int(order_row["id"])
     jobs = load_bambu_print_jobs()
     consumo = load_consumo_filamento()
-    filamentos = load_filamentos()
+    filamentos = load_filamentos(incluir_arquivados=True)
 
     jobs_order = jobs[jobs["encomenda_id"].astype(str) == str(encomenda_id)].copy() if not jobs.empty else empty_impressoes()
     consumo_order = (

@@ -2,6 +2,7 @@
 
 import math
 import re
+from hashlib import sha256
 
 import pandas as pd
 import requests
@@ -14,6 +15,12 @@ COLUNAS = [
     "id", "marca", "material", "cor_nome", "cor_hex", "status",
     "peso_inicial_g", "peso_atual_g", "observacao",
 ]
+STATUS_ARQUIVADO = "Arquivado"
+COLUNAS_GRUPO = {"marca": "Marca", "material": "Tipo", "cor_nome": "Cor", "status": "Estado"}
+
+
+def filtrar_rolos_ativos(estoque):
+    return estoque[estoque["status"].fillna("") != STATUS_ARQUIVADO]
 
 
 def carregar_estoque(url, headers):
@@ -80,15 +87,66 @@ def salvar_lote(url, headers, registros):
         return False
 
 
+def grupos_estoque(estoque):
+    ativos = filtrar_rolos_ativos(estoque)
+    estado = ativos["status"].fillna("Não informado").replace("Ativo", "Não informado")
+    return ativos.groupby(["marca", "material", "cor_nome", estado], dropna=False)
+
+
 def resumir_estoque(estoque):
-    resumo = estoque.copy()
-    resumo["status"] = resumo["status"].fillna("Não informado").replace("Ativo", "Não informado")
     return (
-        resumo.groupby(["marca", "material", "cor_nome", "status"], dropna=False)
-        .size().reset_index(name="Qtde")
-        .rename(columns={"marca": "Marca", "material": "Tipo", "cor_nome": "Cor", "status": "Estado"})
+        grupos_estoque(estoque).size().reset_index(name="Qtde")
+        .rename(columns=COLUNAS_GRUPO)
         [["Marca", "Tipo", "Cor", "Qtde", "Estado"]]
     )
+
+
+def planejar_ajustes_quantidade(estoque, quantidades):
+    grupos = grupos_estoque(estoque)
+    adicionar, arquivar = [], []
+    for linha, (_, grupo) in enumerate(grupos):
+        if linha not in quantidades:
+            continue
+        desejada = quantidades[linha]
+        if pd.isna(desejada) or desejada < 0 or int(desejada) != desejada:
+            raise ValueError("Informe uma quantidade inteira maior ou igual a zero.")
+        diferenca = int(desejada) - len(grupo)
+        if len(adicionar) + len(arquivar) + abs(diferenca) > 500:
+            raise ValueError("Ajuste até 500 rolos por vez.")
+        recentes = grupo.sort_values("id", ascending=False)
+        if diferenca > 0:
+            # Os rolos novos herdam os pesos e a cor do cadastro mais recente do grupo.
+            modelo = recentes.iloc[0].drop(["id", "observacao"]).to_dict()
+            modelo = {campo: None if pd.isna(valor) else valor for campo, valor in modelo.items()}
+            adicionar.extend({**modelo, "observacao": ""} for _ in range(diferenca))
+        elif diferenca < 0:
+            arquivar.extend(int(id_rolo) for id_rolo in recentes["id"].head(-diferenca))
+    return adicionar, arquivar
+
+
+def aplicar_ajustes_quantidade(url, headers, estoque, quantidades):
+    adicionar, arquivar = planejar_ajustes_quantidade(estoque, quantidades)
+    if arquivar:
+        try:
+            response = requests.patch(
+                f"{url.rstrip('/')}/rest/v1/filamentos_estoque",
+                params={
+                    "id": f"in.({','.join(map(str, arquivar))})",
+                    "or": f"(status.is.null,status.neq.{STATUS_ARQUIVADO})",
+                    "select": "id",
+                },
+                headers={**headers, "Prefer": "return=representation"},
+                json={"status": STATUS_ARQUIVADO}, timeout=20,
+            )
+            response.raise_for_status()
+            if len(response.json()) != len(arquivar):
+                return "", "O estoque mudou durante o ajuste. Confira as quantidades atuais."
+        except (requests.RequestException, ValueError):
+            return "", "Não foi possível confirmar a redução. Confira as quantidades atuais."
+    if adicionar and not salvar_lote(url, headers, adicionar):
+        return "", "Não foi possível confirmar o aumento. Confira as quantidades atuais."
+    aviso = "Quantidades atualizadas." if adicionar or arquivar else ""
+    return aviso, ""
 
 
 def salvar_alteracoes(url, headers, original, editado):
@@ -121,7 +179,10 @@ def salvar_alteracoes(url, headers, original, editado):
             # O filtro evita sobrescrever uma baixa de consumo feita em outra sessao.
             response = requests.patch(
                 f"{url.rstrip('/')}/rest/v1/filamentos_estoque",
-                params={"id": f"eq.{int(row['id'])}", "peso_atual_g": f"eq.{antes['peso_atual_g']}"},
+                params={
+                    "id": f"eq.{int(row['id'])}", "peso_atual_g": f"eq.{antes['peso_atual_g']}",
+                    "or": f"(status.is.null,status.neq.{STATUS_ARQUIVADO})",
+                },
                 headers={**headers, "Prefer": "return=representation"}, json=payload, timeout=20,
             )
             response.raise_for_status()
@@ -140,10 +201,14 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
     aviso = st.session_state.pop(f"{key_prefix}_aviso", "")
     if aviso:
         st.success(aviso)
+    erro_ajuste = st.session_state.pop(f"{key_prefix}_erro_ajuste", "")
+    if erro_ajuste:
+        st.error(erro_ajuste)
     estoque, erro = carregar_estoque(url, headers)
     if erro:
         st.error(erro)
         return
+    estoque = filtrar_rolos_ativos(estoque)
     col_cadastro, col_estoque = st.columns([1, 2.3], gap="small")
     with col_cadastro:
         st.subheader("Cadastrar filamento")
@@ -195,7 +260,31 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
         if estoque.empty:
             st.info("Nenhum rolo cadastrado ainda.")
             return
-        st.dataframe(resumir_estoque(estoque), hide_index=True, width="stretch")
+        resumo = resumir_estoque(estoque)
+        revisao = sha256(pd.util.hash_pandas_object(estoque, index=False).values.tobytes()).hexdigest()
+        with st.form(f"{key_prefix}_quantidades", border=False):
+            quantidades = st.data_editor(
+                resumo,
+                column_config={"Qtde": st.column_config.NumberColumn(
+                    "Qtde", min_value=0, step=1, format="%d", required=True,
+                )},
+                disabled=list(COLUNAS_GRUPO.values()), hide_index=True, width="stretch",
+                key=f"{key_prefix}_qtde_{revisao}",
+            )["Qtde"]
+            if st.form_submit_button("Salvar quantidades", icon=":material/save:"):
+                mudancas = quantidades[quantidades.ne(resumo["Qtde"])].to_dict()
+                try:
+                    aviso, erro = aplicar_ajustes_quantidade(url, headers, estoque, mudancas)
+                except ValueError as exc:
+                    st.warning(str(exc))
+                else:
+                    if erro:
+                        st.session_state[f"{key_prefix}_erro_ajuste"] = erro
+                        st.rerun()
+                    if aviso:
+                        st.session_state[f"{key_prefix}_aviso"] = aviso
+                        st.rerun()
+                    st.info("Nenhuma quantidade alterada.")
         with st.expander("Editar rolos", expanded=False):
             original = estoque.fillna("")
             marcas = list(dict.fromkeys(MARCAS + original["marca"].tolist()))
