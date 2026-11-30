@@ -33,6 +33,24 @@ class QuantidadeFilamentosTest(unittest.TestCase):
             ["Aberto", 1], ["Fechado", 2],
         ])
 
+    @patch("modules.estoque_filamentos.carregar_estoque")
+    def test_indicador_conta_cores_distintas_identificadas_no_estoque_ativo(self, carregar):
+        estoque = self.estoque.copy()
+        estoque["cor_nome"] = ["Preto", " preto ", "Azul", "Vermelho"]
+        estoque = pd.concat([
+            estoque, estoque.iloc[[0]].assign(id=5, cor_nome="Variada (Outlet)"),
+            estoque.iloc[[0]].assign(id=6, cor_nome=None),
+        ], ignore_index=True)
+        carregar.return_value = estoque, ""
+        app = AppTest.from_string(
+            'from modules.estoque_filamentos import render_estoque_filamentos\n'
+            'render_estoque_filamentos("https://example.invalid", {})\n',
+        ).run()
+        self.assertFalse(app.exception)
+        self.assertEqual({m.label: m.value for m in app.metric}, {
+            "Total de rolos": "5", "Fechados": "4", "Abertos": "1", "Cores": "2",
+        })
+
     def test_aumentar_aberto_preserva_tipo_cor_e_pesos(self):
         adicionar, arquivar = planejar_ajustes_quantidade(self.estoque, {0: 3})
         self.assertFalse(arquivar)

@@ -253,10 +253,13 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
                         st.error("Não foi possível confirmar o cadastro. Confira a lista antes de tentar novamente.")
     with col_estoque:
         st.subheader("Estoque cadastrado")
-        total, fechados, abertos = st.columns(3)
+        total, fechados, abertos, cores = st.columns(4)
         total.metric("Total de rolos", len(estoque))
         fechados.metric("Fechados", int((estoque["status"] == "Fechado").sum()))
         abertos.metric("Abertos", int((estoque["status"] == "Aberto").sum()))
+        nomes_cores = estoque["cor_nome"].fillna("").str.strip().str.casefold()
+        sem_cor_definida = {"", "não especificada", "sem cor definida (low cost)", "variada (outlet)"}
+        cores.metric("Cores", nomes_cores[~nomes_cores.isin(sem_cor_definida)].nunique())
         if estoque.empty:
             st.info("Nenhum rolo cadastrado ainda.")
             return
