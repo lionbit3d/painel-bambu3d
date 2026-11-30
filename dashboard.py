@@ -11,7 +11,7 @@ from html import escape
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 import requests
-from modules.filamentos import STATUS_ARQUIVADO, render_estoque_filamentos
+from modules.estoque_filamentos import STATUS_ARQUIVADO, render_estoque_filamentos
 
 try:
     import paho.mqtt.client as mqtt

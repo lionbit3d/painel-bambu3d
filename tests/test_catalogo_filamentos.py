@@ -5,7 +5,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from modules.catalogo_filamentos import CATALOGOS_POR_MARCA, CORES_POR_TIPO_3DLAB
-from modules.filamentos import COLUNAS, preparar_lote, resumir_estoque
+from modules.estoque_filamentos import COLUNAS, preparar_lote, resumir_estoque
 
 
 class CatalogoFilamentosTest(unittest.TestCase):
@@ -69,13 +69,13 @@ class CatalogoInterfaceTest(unittest.TestCase):
         self.no_network.start()
         self.addCleanup(self.no_network.stop)
         self.at = AppTest.from_string(
-            'from modules.filamentos import render_estoque_filamentos\n'
+            'from modules.estoque_filamentos import render_estoque_filamentos\n'
             'render_estoque_filamentos("https://example.invalid", {})\n',
             default_timeout=15,
         )
 
     def run_app(self):
-        with patch("modules.filamentos.carregar_estoque", return_value=(pd.DataFrame(columns=COLUNAS), "")):
+        with patch("modules.estoque_filamentos.carregar_estoque", return_value=(pd.DataFrame(columns=COLUNAS), "")):
             self.at.run()
         self.assertEqual(len(self.at.exception), 0)
 
@@ -109,7 +109,7 @@ class CatalogoInterfaceTest(unittest.TestCase):
         self.selectbox("Cor").select("Verde Menta")
         next(w for w in self.at.number_input if w.label == "Qtde (rolos)").set_value(2)
         next(w for w in self.at.button if w.label == "Cadastrar filamentos").click()
-        with patch("modules.filamentos.salvar_lote", return_value=True) as salvar:
+        with patch("modules.estoque_filamentos.salvar_lote", return_value=True) as salvar:
             self.run_app()
         salvar.assert_called_once()
         lote = salvar.call_args.args[2]

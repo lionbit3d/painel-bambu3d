@@ -1,4 +1,4 @@
-"""Cadastro e consulta de rolos no estoque compartilhado com a Bambu Lab."""
+"""Cadastro, consulta e ajustes de rolos no estoque compartilhado com a Bambu Lab."""
 
 import math
 import re

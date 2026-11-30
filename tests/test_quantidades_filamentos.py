@@ -5,7 +5,7 @@ import pandas as pd
 import requests
 from streamlit.testing.v1 import AppTest
 
-from modules.filamentos import (
+from modules.estoque_filamentos import (
     COLUNAS, STATUS_ARQUIVADO, aplicar_ajustes_quantidade, planejar_ajustes_quantidade,
     resumir_estoque,
 )
@@ -52,7 +52,7 @@ class QuantidadeFilamentosTest(unittest.TestCase):
             with self.subTest(valor=valor), self.assertRaises(ValueError):
                 aplicar_ajustes_quantidade("https://example.invalid", {}, self.estoque, {1: valor})
 
-    @patch("modules.filamentos.requests.patch")
+    @patch("modules.estoque_filamentos.requests.patch")
     def test_reducao_arquiva_sem_apagar_historico(self, patch_estoque):
         patch_estoque.return_value = Mock(json=Mock(return_value=[{"id": 2}]))
         aviso, erro = aplicar_ajustes_quantidade("https://example.invalid", {}, self.estoque, {1: 1})
@@ -61,18 +61,18 @@ class QuantidadeFilamentosTest(unittest.TestCase):
         self.assertEqual(patch_estoque.call_args.kwargs["params"]["id"], "in.(2)")
         self.assertEqual(patch_estoque.call_args.kwargs["json"], {"status": STATUS_ARQUIVADO})
 
-    @patch("modules.filamentos.requests.patch", side_effect=requests.ConnectionError)
+    @patch("modules.estoque_filamentos.requests.patch", side_effect=requests.ConnectionError)
     def test_falha_ao_arquivar_nao_aplica_aumento(self, _):
         aviso, erro = aplicar_ajustes_quantidade("https://example.invalid", {}, self.estoque, {0: 2, 1: 1})
         self.assertFalse(aviso)
         self.assertIn("Confira as quantidades atuais", erro)
 
-    @patch("modules.filamentos.carregar_estoque")
-    @patch("modules.filamentos.salvar_lote", return_value=True)
+    @patch("modules.estoque_filamentos.carregar_estoque")
+    @patch("modules.estoque_filamentos.salvar_lote", return_value=True)
     def test_editor_principal_salva_a_quantidade(self, salvar, carregar):
         carregar.return_value = self.estoque, ""
         app = AppTest.from_string(
-            'from modules.filamentos import render_estoque_filamentos\n'
+            'from modules.estoque_filamentos import render_estoque_filamentos\n'
             'render_estoque_filamentos("https://example.invalid", {})\n',
         ).run()
         self.assertFalse(app.exception)
