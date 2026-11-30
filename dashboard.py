@@ -856,7 +856,7 @@ def render_global_metrics(df_pedidos, df_varejo):
 
     ocultos = st.session_state.get("totais_ocultos", False)
     acao = "Mostrar valores do resumo" if ocultos else "Ocultar valores do resumo"
-    with st.container(horizontal=True, horizontal_alignment="right", gap=None):
+    with st.container(horizontal=True, gap=None):
         st.button(
             acao, key="visibilidade_totais", help=acao, width=40,
             icon=":material/visibility:" if ocultos else ":material/visibility_off:",
