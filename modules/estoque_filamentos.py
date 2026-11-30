@@ -263,16 +263,28 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
         resumo = resumir_estoque(estoque)
         revisao = sha256(pd.util.hash_pandas_object(estoque, index=False).values.tobytes()).hexdigest()
         with st.form(f"{key_prefix}_quantidades", border=False):
-            quantidades = st.data_editor(
-                resumo,
-                column_config={"Qtde": st.column_config.NumberColumn(
-                    "Qtde", min_value=0, step=1, format="%d", required=True,
-                )},
+            editado = st.data_editor(
+                resumo.assign(Excluir=False),
+                column_order=["Excluir", *resumo.columns],
+                column_config={
+                    "Excluir": st.column_config.CheckboxColumn(
+                        "Excluir", width="small", pinned=True, help="Marca todos os rolos desta linha.",
+                    ),
+                    "Qtde": st.column_config.NumberColumn(
+                        "Qtde", min_value=0, step=1, format="%d", required=True,
+                    ),
+                },
                 disabled=list(COLUNAS_GRUPO.values()), hide_index=True, width="stretch",
                 key=f"{key_prefix}_qtde_{revisao}",
-            )["Qtde"]
-            if st.form_submit_button("Salvar quantidades", icon=":material/save:"):
-                mudancas = quantidades[quantidades.ne(resumo["Qtde"])].to_dict()
+            )
+            salvar_qtde = st.form_submit_button("Salvar quantidades", icon=":material/save:")
+            excluir = st.form_submit_button("Excluir selecionados", icon=":material/delete:")
+            if salvar_qtde or excluir:
+                quantidades = editado["Qtde"]
+                if excluir:
+                    mudancas = dict.fromkeys(editado.index[editado["Excluir"].eq(True)], 0)
+                else:
+                    mudancas = quantidades[quantidades.ne(resumo["Qtde"])].to_dict()
                 try:
                     aviso, erro = aplicar_ajustes_quantidade(url, headers, estoque, mudancas)
                 except ValueError as exc:
@@ -282,9 +294,12 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
                         st.session_state[f"{key_prefix}_erro_ajuste"] = erro
                         st.rerun()
                     if aviso:
+                        if excluir:
+                            total_excluido = int(resumo.loc[list(mudancas), "Qtde"].sum())
+                            aviso = f"{total_excluido} rolo(s) removido(s) do estoque ativo."
                         st.session_state[f"{key_prefix}_aviso"] = aviso
                         st.rerun()
-                    st.info("Nenhuma quantidade alterada.")
+                    st.info("Nenhuma linha selecionada." if excluir else "Nenhuma quantidade alterada.")
         with st.expander("Editar rolos", expanded=False):
             original = estoque.fillna("")
             marcas = list(dict.fromkeys(MARCAS + original["marca"].tolist()))

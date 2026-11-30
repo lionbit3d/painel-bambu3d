@@ -16,15 +16,18 @@ class CatalogoFilamentosTest(unittest.TestCase):
         self.assertEqual(catalogo["PLA Velvet"][0], "Amarelo")
         self.assertIn("Natural Translúcido", catalogo["PETG HF"])
 
-    def test_3dlab_linhas_pla_com_cores_proprias(self):
+    def test_3dlab_linhas_pla_e_petg_com_cores_proprias(self):
         self.assertEqual(list(CORES_POR_TIPO_3DLAB), [
             "PLA Premium", "PLA Candy Colors", "PLA Cetim", "PLA Hyper",
-            "PLA Rainbow", "PLA Silk", "PLA Ultra Silk",
+            "PLA Rainbow", "PLA Silk", "PLA Ultra Silk", "PETG", "PETG-UV",
         ])
-        self.assertEqual(sum(map(len, CORES_POR_TIPO_3DLAB.values())), 75)
+        self.assertEqual(sum(map(len, CORES_POR_TIPO_3DLAB.values())), 87)
         self.assertNotIn("PLA Velvet", CORES_POR_TIPO_3DLAB)
         self.assertIn("Branco Polar", CORES_POR_TIPO_3DLAB["PLA Hyper"])
         self.assertNotIn("Branco Polar", CORES_POR_TIPO_3DLAB["PLA Candy Colors"])
+        self.assertIn("Crystal Clear", CORES_POR_TIPO_3DLAB["PETG"])
+        self.assertIn("Azul Cristal", CORES_POR_TIPO_3DLAB["PETG-UV"])
+        self.assertNotIn("Azul Cristal", CORES_POR_TIPO_3DLAB["PETG"])
         for catalogo in CATALOGOS_POR_MARCA.values():
             for cores in catalogo.values():
                 self.assertTrue(cores)
@@ -36,6 +39,11 @@ class CatalogoFilamentosTest(unittest.TestCase):
         self.assertIsNot(lote[0], lote[1])
         self.assertEqual(lote[0]["material"], "PLA Hyper")
         self.assertEqual(lote[0]["peso_atual_g"], 650)
+
+    def test_lote_3dlab_petg(self):
+        lote = preparar_lote("3DLAB", "PETG", "Preto Eclipse", 1, "Fechado", 1000, 1000)
+        self.assertEqual(lote[0]["material"], "PETG")
+        self.assertEqual(lote[0]["cor_nome"], "Preto Eclipse")
 
     def test_novos_lotes_rejeitam_material_ou_cor_de_outra_marca(self):
         for marca, tipo, cor in [

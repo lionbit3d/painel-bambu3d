@@ -86,6 +86,30 @@ class QuantidadeFilamentosTest(unittest.TestCase):
         salvar.assert_called_once()
         self.assertEqual(len(salvar.call_args.args[2]), 2)
 
+    @patch("modules.estoque_filamentos.carregar_estoque")
+    @patch("modules.estoque_filamentos.requests.patch")
+    def test_excluir_apenas_os_rolos_da_linha_marcada(self, patch_estoque, carregar):
+        carregar.return_value = self.estoque, ""
+        patch_estoque.return_value = Mock(json=Mock(return_value=[{"id": 2}, {"id": 1}]))
+        app = AppTest.from_string(
+            'from modules.estoque_filamentos import render_estoque_filamentos\n'
+            'render_estoque_filamentos("https://example.invalid", {})\n',
+        ).run()
+        botao = lambda: next(b for b in app.button if b.label == "Excluir selecionados")
+        botao().click().run()
+        patch_estoque.assert_not_called()
+
+        chave = app.dataframe[0].proto.id.rsplit("-", 1)[-1]
+        app.session_state[chave] = {
+            "edited_rows": {0: {"Qtde": 5}, 1: {"Excluir": True}},
+            "added_rows": [], "deleted_rows": [],
+        }
+        botao().click().run()
+        self.assertFalse(app.exception)
+        patch_estoque.assert_called_once()
+        self.assertEqual(patch_estoque.call_args.kwargs["params"]["id"], "in.(2,1)")
+        self.assertEqual(patch_estoque.call_args.kwargs["json"], {"status": STATUS_ARQUIVADO})
+
 
 if __name__ == "__main__":
     unittest.main()

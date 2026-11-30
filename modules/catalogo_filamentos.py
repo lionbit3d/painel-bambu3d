@@ -1,4 +1,4 @@
-"""Catalogos oficiais consultados em 21/10/2026, limitados aos materiais usados."""
+"""Opcoes dos catalogos oficiais, limitadas aos materiais usados."""
 
 CATALOGO_URL = "https://www.voolt3d.com.br/produtos/"
 CATALOGO_3DLAB_URL = "https://3dlab.com.br/categoria-produto/filamento-para-impressora-3d/"
@@ -90,6 +90,11 @@ CORES_POR_TIPO_3DLAB = {
         "Rosa Fúcsia", "Sem cor definida (Low Cost)",
     ],
     "PLA Ultra Silk": ["Marrom Café", "Oceano Azul"],
+    "PETG": ["Branco Aurora", "Crystal Clear", "Preto Eclipse", "Sem cor definida (Low Cost)"],
+    "PETG-UV": [
+        "Amarelo Cristal", "Azul Cristal", "Branco Blackout", "Branco Leitoso",
+        "Laranja Cristal", "Roxo Violeta", "Verde Cristal", "Vermelho Cristal",
+    ],
 }
 
 CATALOGOS_POR_MARCA = {
