@@ -24,15 +24,17 @@ class LucroMensalTest(unittest.TestCase):
         self.assertFalse(app.exception)
 
         dezembro = next(e.label for e in app.expander if e.label.startswith("Dezembro/2026"))
-        self.assertIn(r":blue[Renato R\$ 450,00] + :green[Isaac R\$ 300,00] = R\$ 750,00", dezembro)
-        self.assertNotIn("Outros", dezembro)
+        self.assertEqual(
+            dezembro.split("Lucro liq.: ", 1)[1],
+            r":blue[R\$ 450,00] + :green[R\$ 300,00] = R\$ 750,00",
+        )
         novembro = next(e.label for e in app.expander if e.label.startswith("Novembro/2026"))
-        self.assertIn(r"+ Outros R\$ -10,00 = R\$ -10,00", novembro)
+        self.assertIn(r"+ R\$ -10,00 = R\$ -10,00", novembro)
 
         next(w for w in app.text_input if w.label == "Buscar").input("Isaac").run()
         self.assertFalse(app.exception)
         dezembro_filtrado = next(e.label for e in app.expander if e.label.startswith("Dezembro/2026"))
-        self.assertIn(r":blue[Renato R\$ 0,00] + :green[Isaac R\$ 300,00] = R\$ 300,00", dezembro_filtrado)
+        self.assertIn(r":blue[R\$ 0,00] + :green[R\$ 300,00] = R\$ 300,00", dezembro_filtrado)
         self.assertFalse(any(e.label.startswith("Novembro/2026") for e in app.expander))
 
 

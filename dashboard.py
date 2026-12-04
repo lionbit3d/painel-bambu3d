@@ -699,9 +699,9 @@ def format_lucro_mensal(lucros, consultores):
     renato = lucros[nomes.eq("renato")].sum()
     isaac = lucros[nomes.eq("isaac")].sum()
     outros = lucros[~nomes.isin(("renato", "isaac"))].sum()
-    partes = f":blue[Renato {format_brl_label(renato)}] + :green[Isaac {format_brl_label(isaac)}]"
+    partes = f":blue[{format_brl_label(renato)}] + :green[{format_brl_label(isaac)}]"
     if round(outros, 2):
-        partes += f" + Outros {format_brl_label(outros)}"
+        partes += f" + {format_brl_label(outros)}"
     return f"{partes} = {format_brl_label(lucros.sum())}"
 
 
