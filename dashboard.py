@@ -209,6 +209,12 @@ design_premium = """
         fill: #ffcc00 !important;
         stroke: #ffcc00 !important;
     }
+    [class*="st-key-prontuario_mes_"] summary span.stMarkdownColoredText:first-of-type {
+        color: #b0cce1 !important;
+    }
+    [class*="st-key-prontuario_mes_"] summary span.stMarkdownColoredText:nth-of-type(2) {
+        color: #b5d6c1 !important;
+    }
     div[data-testid="stExpanderDetails"],
     details[data-testid="stExpander"] > div {
         background-color: #121212 !important;
@@ -686,6 +692,17 @@ def pedido_month_info(row):
     if not data_pedido:
         return 0, "Sem data"
     return data_pedido.year * 100 + data_pedido.month, f"{MESES_PT[data_pedido.month - 1]}/{data_pedido.year}"
+
+
+def format_lucro_mensal(lucros, consultores):
+    nomes = consultores.fillna("").str.strip().str.casefold()
+    renato = lucros[nomes.eq("renato")].sum()
+    isaac = lucros[nomes.eq("isaac")].sum()
+    outros = lucros[~nomes.isin(("renato", "isaac"))].sum()
+    partes = f":blue[Renato {format_brl_label(renato)}] + :green[Isaac {format_brl_label(isaac)}]"
+    if round(outros, 2):
+        partes += f" + Outros {format_brl_label(outros)}"
+    return f"{partes} = {format_brl_label(lucros.sum())}"
 
 
 def safe_widget_key(value):
@@ -2299,19 +2316,20 @@ def render_encomendas(df_pedidos, df_produtos=None):
                 mes_label = str(df_mes["_mes_label"].iloc[0])
                 quantidade_mes = int(pd.to_numeric(df_mes["Quantidade"], errors="coerce").fillna(0).sum())
                 total_mes = len(df_mes)
-                custo_mes = df_mes["Custo (R$)"].apply(parse_float).sum()
-                faturamento_mes = df_mes["Preço Venda (R$)"].apply(parse_float).sum()
-                lucro_mes = faturamento_mes - custo_mes
+                custos = df_mes["Custo (R$)"].apply(parse_float)
+                vendas = df_mes["Preço Venda (R$)"].apply(parse_float)
+                lucro_mes = format_lucro_mensal(vendas - custos, df_mes["Consultor"])
                 df_mes = df_mes.sort_values(["_data_ordem", "id"], ascending=[True, True])
                 df_mes = df_mes.drop(columns=["_mes_ordem", "_mes_label", "_data_ordem"], errors="ignore")
+                chave_mes = safe_widget_key(f"{mes_ordem}_{mes_label}")
                 titulo_mes = (
                     f"{mes_label} | Ped: {total_mes} | Vendas: {quantidade_mes} | "
-                    f"Custo: {format_brl_label(custo_mes)} | "
-                    f"Fat. bruto: {format_brl_label(faturamento_mes)} | "
-                    f"Lucro liq.: {format_brl_label(lucro_mes)}"
+                    f"Custo: {format_brl_label(custos.sum())} | "
+                    f"Fat. bruto: {format_brl_label(vendas.sum())} | "
+                    f"Lucro liq.: {lucro_mes}"
                 )
-                with st.expander(titulo_mes, expanded=True):
-                    render_prontuario_editor(df_mes, safe_widget_key(f"{mes_ordem}_{mes_label}"))
+                with st.expander(titulo_mes, expanded=True, key=f"prontuario_mes_{chave_mes}"):
+                    render_prontuario_editor(df_mes, chave_mes)
 
         if df_pedidos_filtrado.empty:
             st.info("Nenhuma encomenda encontrada para os filtros selecionados.")
