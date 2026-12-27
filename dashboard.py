@@ -266,6 +266,12 @@ design_premium = """
         box-shadow: 0 0 0 2px rgba(255, 59, 59, 0.55) !important;
     }
     .stButton > button p, .stButton > button span { color: #000000 !important; }
+    .st-key-estoque_filamentos_baixar button {
+        background: #ffcc00 !important;
+        border-color: #ffcc00 !important;
+        color: #101010 !important;
+    }
+    .st-key-estoque_filamentos_baixar button * { color: #101010 !important; }
     .st-key-FormSubmitter-estoque_filamentos_cadastro-Cadastrar-filamentos button * {
         color: #000000 !important;
     }

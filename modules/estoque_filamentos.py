@@ -9,6 +9,8 @@ import requests
 import streamlit as st
 
 from modules.catalogo_filamentos import CATALOGOS_POR_MARCA, CORES_POR_TIPO, ESTADOS, MARCAS
+from modules.mostruario import gerar_jpg
+from modules.paleta import SEM_COR, selecionar_cores
 
 
 COLUNAS = [
@@ -156,7 +158,7 @@ def salvar_alteracoes(url, headers, original, editado):
         if registro.empty:
             return alterados, "Um dos rolos não foi encontrado. Atualize a página."
         antes = registro.iloc[0]
-        campos = ["marca", "material", "cor_nome", "status", "peso_atual_g", "observacao"]
+        campos = ["marca", "material", "cor_nome", "cor_hex", "status", "peso_atual_g", "observacao"]
         if all(str(row[campo]) == str(antes[campo]) for campo in campos):
             continue
         try:
@@ -174,6 +176,11 @@ def salvar_alteracoes(url, headers, original, editado):
                 "cor_nome": str(row["cor_nome"]).strip(), "status": estado,
                 "peso_atual_g": round(peso_atual, 2), "observacao": str(row["observacao"] or "").strip(),
             }
+            if row["cor_hex"] != antes["cor_hex"]:
+                novo_hex = str(row["cor_hex"] or "").strip().lstrip("#").upper()
+                if novo_hex and not re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", novo_hex):
+                    raise ValueError("Informe a cor HEX com 6 ou 8 caracteres, ou deixe em branco.")
+                payload["cor_hex"] = novo_hex
             if not payload["marca"] or not payload["material"] or not payload["cor_nome"]:
                 raise ValueError("Preencha marca, tipo e cor dos rolos.")
             # O filtro evita sobrescrever uma baixa de consumo feita em outra sessao.
@@ -194,6 +201,30 @@ def salvar_alteracoes(url, headers, original, editado):
         except requests.RequestException:
             return alterados, "Não foi possível salvar um dos rolos. Confira o estoque antes de tentar novamente."
     return alterados, ""
+
+
+@st.fragment(run_every=60)
+def _mostrar_amostras(url, headers, key_prefix):
+    estoque, erro = carregar_estoque(url, headers)
+    if erro:
+        st.warning(erro)
+        return
+    cores, pendentes = selecionar_cores(estoque)
+    if pendentes:
+        st.caption("Sem referência de cor. Preencha o HEX em Editar rolos: " + ", ".join(pendentes))
+    if not cores:
+        st.info("Nenhuma cor identificada com filamento disponível.")
+        return
+    try:
+        imagem = gerar_jpg(cores)
+    except OSError:
+        st.error("Não foi possível gerar o mostruário. Confira as imagens e fontes do painel.")
+        return
+    st.download_button(
+        "Baixar mostruário (JPG)", imagem, file_name="Cores-LionBit.jpg", mime="image/jpeg",
+        icon=":material/download:", key=f"{key_prefix}_baixar", on_click="ignore", type="primary",
+    )
+    st.image(imagem, width=850)
 
 
 def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
@@ -258,8 +289,11 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
         fechados.metric("Fechados", int((estoque["status"] == "Fechado").sum()))
         abertos.metric("Abertos", int((estoque["status"] == "Aberto").sum()))
         nomes_cores = estoque["cor_nome"].fillna("").str.strip().str.casefold()
-        sem_cor_definida = {"", "não especificada", "sem cor definida (low cost)", "variada (outlet)"}
-        cores.metric("Cores", nomes_cores[~nomes_cores.isin(sem_cor_definida)].nunique())
+        cores.metric("Cores", nomes_cores[~nomes_cores.isin(SEM_COR)].nunique())
+        with st.expander("Mostruário de cores", icon=":material/palette:",
+                         key=f"{key_prefix}_mostruario", on_change="rerun") as painel:
+            if painel.open:
+                _mostrar_amostras(url, headers, key_prefix)
         if estoque.empty:
             st.info("Nenhum rolo cadastrado ainda.")
             return
@@ -309,7 +343,7 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
             estados = list(dict.fromkeys(ESTADOS + original["status"].tolist()))
             editado = st.data_editor(
                 original,
-                column_order=["id", "marca", "material", "cor_nome", "status", "peso_atual_g", "observacao"],
+                column_order=["id", "marca", "material", "cor_nome", "cor_hex", "status", "peso_atual_g", "observacao"],
                 column_config={
                     "id": st.column_config.NumberColumn("Rolo", width="small"),
                     "marca": st.column_config.SelectboxColumn("Marca", options=marcas, required=True),
@@ -318,9 +352,10 @@ def render_estoque_filamentos(url, headers, key_prefix="estoque_filamentos"):
                     "status": st.column_config.SelectboxColumn("Estado", options=estados, required=True),
                     "peso_atual_g": st.column_config.NumberColumn("Peso atual (g)", min_value=0.0, step=1.0, required=True),
                     "observacao": st.column_config.TextColumn("Observação"),
-                    "cor_hex": None, "peso_inicial_g": None,
+                    "cor_hex": st.column_config.TextColumn("HEX", help="Cor do mostruário. Ex.: FF0000"),
+                    "peso_inicial_g": None,
                 },
-                disabled=["id", "peso_inicial_g", "cor_hex"], hide_index=True,
+                disabled=["id", "peso_inicial_g"], hide_index=True,
                 width="stretch", key=f"{key_prefix}_editor",
             )
             if st.button("Salvar alterações", icon=":material/save:", key=f"{key_prefix}_salvar"):
